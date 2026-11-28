@@ -1,0 +1,63 @@
+const { Client, GatewayIntentBits } = require('discord.js');
+const { joinVoiceChannel, VoiceConnectionStatus } = require('@discordjs/voice');
+const http = require('http');
+const https = require('https');
+
+const client = new Client({
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates]
+});
+
+const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('Bot Ativo 24/7\n');
+});
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => console.log(`Porta ${PORT}`));
+
+const TOKEN = process.env.DISCORD_TOKEN; 
+const CANAL_VOZ_ID = '1445838749845029087'; // <-- Mude se for outro canal
+const URL_DO_SEU_BOT = process.env.RENDER_EXTERNAL_URL; // Puxa a URL da Render sozinho
+
+function manterAcordado() {
+    if (!URL_DO_SEU_BOT) return;
+    setInterval(() => {
+        https.get(URL_DO_SEU_BOT).on('error', () => {});
+    }, 300000);
+}
+
+function conectarCanal() {
+    try {
+        const channel = client.channels.cache.get(CANAL_VOZ_ID);
+        if (!channel) return;
+
+        const connection = joinVoiceChannel({
+            channelId: channel.id,
+            guildId: channel.guild.id,
+            adapterCreator: channel.guild.voiceAdapterCreator,
+            selfDeaf: true,
+            selfMute: false
+        });
+
+        connection.on('stateChange', (oldState, newState) => {
+            if (newState.status === VoiceConnectionStatus.Disconnected) {
+                setTimeout(() => conectarCanal(), 1000);
+            }
+        });
+    } catch (error) {
+        setTimeout(() => conectarCanal(), 5000);
+    }
+}
+
+client.on('voiceStateUpdate', (oldState, newState) => {
+    if (newState.member.id === client.user.id && newState.channelId !== CANAL_VOZ_ID) {
+        conectarCanal();
+    }
+});
+
+client.once('clientReady', () => {
+    console.log(`[BOT] Online: ${client.user.tag}`);
+    conectarCanal(); 
+    manterAcordado();
+});
+
+client.login(TOKEN);
